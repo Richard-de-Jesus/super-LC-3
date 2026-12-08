@@ -1,0 +1,20 @@
+
+misc opcodes that dont need a lot of bits, start with 0xD5 and are 32 bits long
+
+next are 4 opcode bits.
+
+opcode table:
+
+# extends both JMP and BRnzp of LC-3, if any register
+# other than R15 (zero register) is used, the PC_IMM is ignored
+# thus you can only use one or the other
+0 = jump / JMP (BASE-4, PC_IMM16)
+
+# extends both JSR and JSRR of LC-3, same for zero register
+1 = call / JSRR (BASE-4, PC_IMM16)
+
+2 = branch / BR (N, Z, P, 5 reserved, PC_IMM12)
+
+3 = NOT (RD-4, RS1-4, 12 reserved)
+
+4 = LEA (RD-4, PC_IMM16)

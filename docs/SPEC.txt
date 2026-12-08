@@ -1,0 +1,33 @@
+# Memory
+
+memory is similar to LC-3, 128 KiB for both code and data.
+
+# Registers
+
+the 8 GP registers of LC-3 are not enough for larger loops, specially for C code where the
+calling convention keeps 4 registers for special purposes, here we extend the registers
+to 16, with the upper half (R8-R15) being acessible by the longer 32 / 48 bits instructions,
+PC and COND are the same, R15 is the 0 register.
+
+
+# ISA
+
+here is the biggest change, 16 bits is too small to increase code density and performace,
+so we will make a variable-length encoding. instructions can be 16, 32 or 48 bits long
+
+encoding:
+
+super-lc-3 is binary compatible with lc-3, but the reserved opcode (1101), is used to encode
+32 bits and 48 bits instructions
+
+immediate fields are written with their length (e.g imm5) are always signed unless said otherwise,
+and sign extended to 16 bits,
+
+registers are written with their number, with a -3 when encoded with 3 bits (e.g R3-3) or -4 for full
+encoding with 4 bits (e.g R15-4)
+
+memory operands for loads and stores are written with BASE for base registers, IND for index regiseters,
+and OFFS for the offset(same rule as immediates), same -3 and -4 rule for registers
+
+some immediates will work like usually, but after sign extension they are added to PC of next instruction,
+named PC-IMM (e.g PC-IMM5)

@@ -1,0 +1,4 @@
+#! /usr/bin/bash
+#gcc ./keyboard.c -c -o keyboard.o
+
+odin build . -out:slc-3.out

@@ -1,0 +1,36 @@
+This document writes down the encoding for the extra instructions that start
+with 1101 (0xD, 13), wich are 32 or 48 bits long.
+
+next 4 bits encode the instruction format, format 1111 (0xF, 15) is for 48 bits
+instructions
+
+format list:
+
+0 = ALU-reg (RD-4, RS1-4, 4 opcode bits, 8 reserved, RS2-4) 
+
+1 = ALU-imm (RD-4, RS1-4, 4 opcode bits, IMM12)
+
+# opcode bits determine if it is a load or store, and if it is indirect or not
+2 = load-offs / store-offs (RD-4 / RS1-4, 2 opcode bits, 2 reserved,  PC_IMM16)
+
+# same for opcode bits, indirect variants are STRI and LDRI in assembly
+3 = load-reg / store-reg (RD-4 / RS1-4, BASE-4, 2 opcode bits, 2 reserved, IMM12)
+
+# STIMM in assembler
+4 = store immediate (IMM12, PC_IMM12)
+
+# extension of instructions that dont need a lot of bits, see misc_opcodes.txt
+5 = misc
+
+
+opcode table (for ALU-reg and ALU-imm):
+
+ADD = 0
+SUB = 1
+MUL = 2
+AND = 3
+OR = 4
+XOR = 5
+SHL = 6
+SHR = 7 #unsigned
+SHRA = 8 # signed
