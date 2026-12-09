@@ -9,6 +9,8 @@ calling convention keeps 4 registers for special purposes, here we extend the re
 to 16, with the upper half (R8-R15) being acessible by the longer 32 / 48 bits instructions,
 PC and COND are the same, R15 is the 0 register.
 
+registers R8-R15 typically should be used as space to store temporaries, thus be calle-saved. 
+
 
 # ISA
 

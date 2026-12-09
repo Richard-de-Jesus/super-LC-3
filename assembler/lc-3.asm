@@ -50,7 +50,7 @@
 	AND {dr: reg}, {sr1: reg}, {imm: i5} => 0x5 @ dr @ sr1 @ 1`1 @ imm
 
 	BR    {pcoffs: pc_i9 } => 0x0 @ 0b111 @ pcoffs
-	BRNZP {pcoffs: pc_i9 } => 0x0 @ 0b111 @ pcofss; BR is alias to BRNZP
+	BRNZP {pcoffs: pc_i9 } => 0x0 @ 0b111 @ pcoffs; BR is alias to BRNZP
 	
 	BRN   {pcoffs: pc_i9 } => 0x0 @ 0b100 @ pcoffs
 	BRZ   {pcoffs: pc_i9 } => 0x0 @ 0b010 @ pcoffs

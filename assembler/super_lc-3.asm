@@ -96,17 +96,18 @@
 
         ; those 2 are the same, but the pcoffs version uses R15
         ; the zero register, other registers will suppress pcoffs
-        JMP {baseR: reg_4} => {
-                $assert(baseR != 0xF, "cant use R15 on JMP")
-                0xD50 @ baseR @ 0`16
-        }
-        JMP {pcoffs: pc_i16} => 0xD50 @ 0xF @ pcoffs
-        
         JSRR {baseR: reg_4} => {
                 $assert(baseR != 0xF, "cant use R15 on JSRR")
+                0xD50 @ baseR @ 0`16
+        }
+        JSR {pcoffs: pc_i16} => 0xD50 @ 0xF @ pcoffs
+
+        JMP {baseR: reg_4} => {
+                $assert(baseR != 0xF, "cant use R15 on JMP")
                 0xD51 @ baseR @ 0`16
         }
-        JSR {pcoffs: pc_i16} => 0xD51 @ 0xF @ pcoffs
+        JMP {pcoffs: pc_i16} => 0xD51 @ 0xF @ pcoffs
+        
 
         BR    {pcoffs: pc_i12} => 0xD52 @ 0b111 @ 0`5 @ pcoffs
         BRNZP {pcoffs: pc_i12} => 0xD52 @ 0b111 @ 0`5 @ pcoffs
@@ -123,6 +124,30 @@
         NOT {dr: reg_4}, {sr: reg_4} => 0xD53 @ dr @ sr @ 0`12
         LEA {dr: reg_4}, {pcoffs: pc_i16} => 0xD54 @ dr @ pcoffs
 
-        
+	PUSH {sr1: reg_4}, {sr2: reg_4}, {sr3: reg_4}, {sr4: reg_4} => {
+		0xD55 @ sr1 @ sr2 @ sr3 @ sr4 @ 0b11 @ 0`2
+	}        
+	PUSH {sr1: reg_4}, {sr2: reg_4}, {sr3: reg_4} => {
+		0xD55 @ sr1 @ sr2 @ sr3 @ 0xF @ 0b10 @ 0`2
+	}        
+	PUSH {sr1: reg_4}, {sr2: reg_4} => {
+		0xD55 @ sr1 @ sr2 @  0xF @ 0xF @ 0b01 @ 0`2
+	}        
+	PUSH {sr1: reg_4} => {
+		0xD55 @ sr1 @ 0xF @  0xF @ 0xF @ 0b00 @ 0`2
+	}
+	       
+	POP {dr1: reg_4}, {dr2: reg_4}, {dr3: reg_4}, {dr4: reg_4} => {
+		0xD56 @ dr1 @ dr2 @ dr3 @ dr4 @ 0b11 @ 0`2
+	}        
+	POP {dr1: reg_4}, {dr2: reg_4}, {dr3: reg_4} => {
+		0xD56 @ dr1 @ dr2 @ dr3 @ 0xF @ 0b10 @ 0`2
+	}        
+	POP {dr1: reg_4}, {dr2: reg_4} => {
+		0xD56 @ dr1 @ dr2 @  0xF @ 0xF @ 0b01 @ 0`2
+	}        
+	POP {dr1: reg_4} => {
+		0xD56 @ dr1 @ 0xF @  0xF @ 0xF @ 0b00 @ 0`2
+	}        
 }
 

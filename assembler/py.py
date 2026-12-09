@@ -40,7 +40,7 @@ def get_label_or_opcode(line: str, idx: int) -> str:
     zero_arg: list[str] = ["OUT", "PUTS", "GETC", "HALT", "RET", "PUTSP"]
 
     super_names: list[str] = ["SUB", "MUL", "OR", "XOR", "SHL", "SHR", "SHRA",
-        "LDRI", "STRI", "STIMM"]
+        "LDRI", "STRI", "STIMM", "PUSH", "POP"]
 
     upp: str = result.upper()
     global is_super
@@ -108,7 +108,6 @@ def main():
         elif sys.argv[2] == "super-lc-3":
             print("#include \"../super_lc-3.asm\"")
             is_super = True
-        print("value of is_super: ", is_super)
         for line in file:
             
             code: str  = line.lstrip()

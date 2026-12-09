@@ -12,6 +12,9 @@
 
 // this is a modified version of https://www.jmeiners.com/lc3-vm/src/lc3.c
 
+typedef uint32_t u32;
+typedef uint16_t u16;
+
 enum {
   R_R0 = 0,
   R_R1,
@@ -21,6 +24,17 @@ enum {
   R_R5,
   R_R6,
   R_R7,
+  // super-lc-3 registers
+  R_R8,
+  R_R9,
+  R_R10,
+  R_R11,  
+  R_R12,
+  R_R13,
+  R_R14,  
+  R_R15,  
+    
+    
   R_PC, // program counter
   R_COND,
   R_COUNT
@@ -44,7 +58,7 @@ enum {
   OP_LDI,    // load indirect
   OP_STI,    // store indirect
   OP_JMP,    // jump
-  OP_RES,    // reserved (unused)
+  OP_32,     // +32 bits long instruction
   OP_LEA,    // load effective address
   OP_TRAP    // execute trap
 };
@@ -62,114 +76,22 @@ enum {
 };
 
 #define MEMORY_MAX (1 << 16)
-uint16_t memory[MEMORY_MAX]; // 65536 locations
-uint16_t reg[R_COUNT];
+u16 memory[MEMORY_MAX]; // 65536 locations
+u16 reg[R_COUNT];
 
-struct termios original_tio;
-
-void disable_input_buffering() {
-  tcgetattr(STDIN_FILENO, &original_tio);
-  struct termios new_tio = original_tio;
-  new_tio.c_lflag &= ~ICANON & ~ECHO;
-  tcsetattr(STDIN_FILENO, TCSANOW, &new_tio);
-}
-
-void restore_input_buffering() {
-  tcsetattr(STDIN_FILENO, TCSANOW, &original_tio);
-}
-
-uint16_t check_key() {
-  fd_set readfds;
-  FD_ZERO(&readfds);
-  FD_SET(STDIN_FILENO, &readfds);
-
-  struct timeval timeout = {.tv_sec = 0, .tv_usec = 0};
-  return select(1, &readfds, NULL, NULL, &timeout) != 0;
-}
-void handle_interrupt(int signal) {
-  restore_input_buffering();
-  printf("\n");
-  exit(-2);
-}
-uint16_t sign_extend(uint16_t x, int bit_count) {
-  if ((x >> (bit_count - 1)) & 1) {
-    x |= (0xFFFF << bit_count);
-  }
-  return x;
-}
-uint16_t swap16(uint16_t x) { return (x << 8) | (x >> 8); }
-
-void update_flags(uint16_t r) {
-  if (reg[r] == 0) {
-    reg[R_COND] = FL_ZRO;
-  } else if (reg[r] >> 15) // a 1 in the left-most bit indicates negative
-  {
-    reg[R_COND] = FL_NEG;
-  } else {
-    reg[R_COND] = FL_POS;
-  }
-}
-void read_image_file(FILE *file) {
-  // the origin tells us where in memory to place the image
-  uint16_t origin;
-  fread(&origin, sizeof(origin), 1, file);
-  origin = swap16(origin);
-
-  // we know the maximum file size so we only need one fread
-  uint16_t max_read = MEMORY_MAX - origin;
-  uint16_t *p = memory + origin;
-  size_t read = fread(p, sizeof(uint16_t), max_read, file);
-
-  // swap to little endian
-  while (read-- > 0) {
-    *p = swap16(*p);
-    ++p;
-  }
-}
-int read_image(const char *image_path) {
-  FILE *file = fopen(image_path, "rb");
-  if (!file) {
-    return 0;
-  };
-  read_image_file(file);
-  fclose(file);
-  return 1;
-}
-void mem_write(uint16_t address, uint16_t val) { memory[address] = val; }
-
-uint16_t mem_read(uint16_t address) {
-  if (address == MR_KBSR) {
-    if (check_key()) {
-      memory[MR_KBSR] = (1 << 15);
-      memory[MR_KBDR] = getchar();
-    } else {
-      memory[MR_KBSR] = 0;
-    }
-  }
-  return memory[address];
-}
+#include "helpers.h"
 
 // forward declarations, so code is cleaner to read.
 // definitions after main
 
 // assign return to running.
-int execute_trap(uint16_t instr);
+int execute_trap(u16 instr);
 
+// execute 32 and 48 bits long instructionsi
+// it fetches and advance PC for you
+void execute_long_instruction(u16 first_word);
 // helper macros to cut boilerplate
-#define GET_R0(name) uint16_t name = (instr >> 9) & 0x7
-#define GET_R1(name) uint16_t name = (instr >> 6) & 0x7
-#define RUN_IMM_FLAG(r0, r1, op) \
-      uint16_t imm_flag = (instr >> 5) & 0x1; \
-      if (imm_flag) { \
-        uint16_t imm5 = sign_extend(instr & 0x1F, 5); \
-        reg[r0] = reg[r1] op imm5; \
-      } else { \
-        uint16_t r2 = instr & 0x7; \
-        reg[r0] = reg[r1] op  reg[r2]; \
-      }
-
-#define GET_PCOFFS9(name) uint16_t name = sign_extend(instr & 0x1FF, 9)
-#define GET_OFFS6(offset) uint16_t offset = sign_extend(instr & 0x3F, 6)
+#include "macros.h"
 
 int main(int argc, const char *argv[]) {
   if (argc < 2) {
@@ -199,8 +121,13 @@ int main(int argc, const char *argv[]) {
   int running = 1;
   while (running) {
     // FETCH
-    uint16_t instr = mem_read(reg[R_PC]++);
-    uint16_t op = instr >> 12;
+    u16 instr = mem_read(reg[R_PC]++);
+    u16 op = instr >> 12;
+    
+    bench.opcodes_executed++;
+    bench.loaded_code++;
+    
+    reg[R_R15] = 0; // reset the zero register always.
 
     switch (op) {
     case OP_ADD: {
@@ -227,7 +154,7 @@ int main(int argc, const char *argv[]) {
     } break;
     case OP_BR: {
       GET_PCOFFS9(pc_offset);
-      uint16_t cond_flag = (instr >> 9) & 0x7;
+      u16 cond_flag = (instr >> 9) & 0x7;
       if (cond_flag & reg[R_COND]) {
         reg[R_PC] += pc_offset;
       }
@@ -238,10 +165,10 @@ int main(int argc, const char *argv[]) {
       reg[R_PC] = reg[r1];
     } break;
     case OP_JSR: {
-      uint16_t long_flag = (instr >> 11) & 1;
+      u16 long_flag = (instr >> 11) & 1;
       reg[R_R7] = reg[R_PC];
       if (long_flag) {
-        uint16_t long_pc_offset = sign_extend(instr & 0x7FF, 11);
+        u16 long_pc_offset = sign_extend(instr & 0x7FF, 11);
         reg[R_PC] += long_pc_offset; // JSR
       } else {
         GET_R1(r1);
@@ -296,7 +223,11 @@ int main(int argc, const char *argv[]) {
     case OP_TRAP:
       running = execute_trap(instr);
       break;
-    case OP_RES:
+    case OP_32:
+        ; // fetch next word, since instruction is at least 32 bits
+          // the function will fetch the next word and advance PC for us
+        execute_long_instruction(instr);
+        break;
     case OP_RTI:
     default:
       abort();
@@ -307,19 +238,20 @@ int main(int argc, const char *argv[]) {
   for (int i = 0; i < R_COUNT; i++) {
     printf(" %hd", reg[i]);
   }
-  printf("\n");
+  printf("\n BENCH: loaded_data (%llu)\nloaded_code(%llu)\nstored_data(%llu)\nopcodes_executed(%llu)\n",
+    bench.loaded_data, bench.loaded_code, bench.stored_data, bench.opcodes_executed);
   restore_input_buffering();
 }
 
 // return type is to be assigned to running.
-int  execute_trap(uint16_t instr) {
+int  execute_trap(u16 instr) {
 
   reg[R_R7] = reg[R_PC];
 
   switch (instr & 0xFF) {
   case TRAP_GETC:
     // read a single ASCII char
-    reg[R_R0] = (uint16_t)getchar();
+    reg[R_R0] = (u16)getchar();
     update_flags(R_R0);
     break;
   case TRAP_OUT:
@@ -328,7 +260,7 @@ int  execute_trap(uint16_t instr) {
     break;
   case TRAP_PUTS: {
     // one char per word
-    uint16_t *c = memory + reg[R_R0];
+    u16 *c = memory + reg[R_R0];
     while (*c) {
       putc((char)*c, stdout);
       ++c;
@@ -340,14 +272,14 @@ int  execute_trap(uint16_t instr) {
     char c = getchar();
     putc(c, stdout);
     fflush(stdout);
-    reg[R_R0] = (uint16_t)c;
+    reg[R_R0] = (u16)c;
     update_flags(R_R0);
   } break;
   case TRAP_PUTSP: {
     /* one char per byte (two bytes per word)
        here we need to swap back to
        big endian format */
-    uint16_t *c = memory + reg[R_R0];
+    u16 *c = memory + reg[R_R0];
     while (*c) {
       char char1 = (*c) & 0xFF;
       putc(char1, stdout);
@@ -364,4 +296,179 @@ int  execute_trap(uint16_t instr) {
     return 0; // stop running
   }
   return 1;
+}
+
+
+enum FORMAT_32 {
+  FMT32_ALU_REG = 0,
+  FMT32_ALU_IMM,
+  FMT32_MEM_OFFS,
+  FMT32_MEM_REG,
+  FMT32_STIMM,
+  FMT32_MISC,  
+};
+
+
+void execute_long_instruction(u16 first_word) {
+      
+    u32 second_word = mem_read(reg[R_PC]++);
+    u32 instr = (u32) first_word | second_word;
+    bench.loaded_code++;
+
+    u32 format = (instr >> 24) & 0xF; // format is in 2nd nibble
+
+    u32 r0, r1, r2, r3, opcode, imm, pc_offset, addr, amount, sp;
+    switch (format) {
+      case FMT32_ALU_REG:
+        
+        GET_R0_R1_32(r0, r1);  // 3rd nibble and 4th nibble
+        opcode = (instr >> 12) & 0xF; // 5th nibble
+        r2 = instr & 0xF; // last / 8th nibble
+
+        switch (opcode) {
+          DISPATCH_ALU_32(r2, "ALU_REG");
+        }
+        update_flags(r0);
+        break;
+      case FMT32_ALU_IMM:
+        
+        GET_R0_R1_32(r0, r1);  // 3rd nibble and 4th nibble
+        opcode = (instr >> 12) & 0xF; // 5th nibble
+        imm = sign_extend(instr & 0xFFF, 12); // last 3 nibbles.
+
+        switch (opcode) {
+          DISPATCH_ALU_32(imm, "ALU_IMM");
+        }        
+        update_flags(r0);
+        break;
+      case FMT32_MEM_OFFS:
+
+        GET_R0_32(r0);
+        opcode = (instr >> 18) & 0x3; // 2 bits after r0
+        addr = reg[R_PC] + (instr & 0xFFFF); // pcoffs is last 16 bits,
+        // no sign extension needed
+
+        switch (opcode) {
+          DISPATCH_MEM_32(addr, "MEM_OFFS");
+        }
+        // the macro update the flags on loads for us.
+        break;
+      case FMT32_MEM_REG:
+        GET_R0_R1_32(r0, r1); // r1 is base register
+        opcode = (instr >> 14) & 0x3; // 2 bits after r1
+        imm = instr & 0xFFF; // last 12 bits the offset
+            
+        addr = reg[r1] + imm;
+        switch (opcode) {
+          DISPATCH_MEM_32(addr, "MEM_REG");
+        }
+        // the macro update the flags on loads for us.
+        break;
+      case FMT32_STIMM:
+        addr = reg[R_PC] + sign_extend(instr & 0xFFF, 12);
+        imm = sign_extend((instr >> 12) & 0xFFF, 12); // just before pc offset
+        
+        mem_write(addr, imm);
+
+        break;
+      case FMT32_MISC:
+        ;
+        u32 sub_opcode = (instr >> 20) & 0xF; // insruction starts with 0xD5
+
+        switch (sub_opcode) {
+          case 0: // JSR / JSRR
+
+            reg[R_R7] = reg[R_PC];
+            // i changed the encoding of JSR to be 1 before
+            // JMP, so that we could just fall to JMP to do the rest of the work.
+          case 1: // JMP
+            r0 = (instr >> 16) & 0xF;// baseR
+            pc_offset = (instr) & 0xFFFF; // pcoffs
+
+            // either the register or the imm are used
+            if (r0 == R_R15) {
+              reg[R_PC] += pc_offset;
+            } else {
+              reg[R_PC] = reg[r0];
+            }
+            break;
+          case 2: // BR
+            ;
+            u32 ccodes = (instr >> 17) & 0x7;
+            // 5 reserved bits
+            pc_offset = sign_extend(instr & 0xFFF, 12);
+                       
+            if (ccodes & reg[R_COND]) {
+              reg[R_PC] += pc_offset;
+            }
+            break;
+          case 3: // NOT
+            r0 = (instr >> 16) & 0xF;
+            r1 = (instr >> 12) & 0xF;
+            reg[r0] = ~reg[r1];
+            update_flags(r0);
+            
+          case 4: // LEA
+            
+            reg[r0] = reg[R_PC] + pc_offset;
+            update_flags(r0);
+          case 5: // PUSH
+            
+            r0 = (instr >> 16) & 0xF;
+            amount = (instr >> 2) & 0x3; // 2 bits
+
+            sp = reg[R_R6];
+            mem_write(sp, r0); sp--;
+
+            if  (amount >= 1) {
+              r1 = (instr >> 12) & 0xF;
+              mem_write(sp, r1); sp--;
+            }
+            if  (amount >= 2) {
+              r2 = (instr >> 8) & 0xF;
+              mem_write(sp, r2); sp--;
+            }
+            if (amount == 3) {
+              r3 = (instr >> 4) & 0xF;
+              mem_write(sp, r3); sp--;
+            }
+            reg[R_R6] = sp;
+            break;
+          case 6: // POP
+            r0 = (instr >> 16) & 0xF;
+            amount = (instr >> 2) & 0x3; // 2 bits
+
+            sp = reg[R_R6];
+            reg[r0] =  mem_read(sp); sp++;
+            update_flags(r0);
+
+            if  (amount >= 1) {
+              r1 = (instr >> 12) & 0xF;
+              reg[r1] =  mem_read(sp); sp++;
+              update_flags(r1);
+            }
+            if  (amount >= 2) {
+              r2 = (instr >> 8) & 0xF;
+              reg[r2] =  mem_read(sp); sp++;
+              update_flags(r2);
+            }
+            
+            if (amount == 3) {
+              r3 = (instr >> 4) & 0xF;
+              reg[r3] =  mem_read(sp); sp++;
+              update_flags(r3);
+            }
+            reg[R_R6] = sp;
+            break;
+            
+          default:
+            fprintf(stderr, "error, subopcode %u of misc 32 bits opcodes not supported", sub_opcode);
+        }  
+        
+        
+        break;
+      default:
+        fprintf(stderr, "error, 32 bits format not supported: %u", format);
+        
+    }
 }

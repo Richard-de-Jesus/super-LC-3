@@ -179,12 +179,13 @@ CLEAR_STRING
 ; R3 =  maze pointer + x + y * w
 GET_CELL_POINTER
     ; push on to stack
-    STR R0, R6, #-1
-    STR R4, R6, #-2
-    STR R5, R6, #-3
-    STR R7, R6, #-4
-    ADD R6, R6, #-4
-
+    ;STR R0, R6, #-1
+    ;STR R4, R6, #-2
+    ;STR R5, R6, #-3
+    ;STR R7, R6, #-4
+    ;ADD R6, R6, #-4
+    PUSH R0, R4, R5, R7
+    
     LD R3, MAZE_POINTER
     ; add x to pointer
     ADD R3, R3, R1
@@ -198,11 +199,13 @@ ADD_WIDTH
     BRp ADD_WIDTH 
     ; pop from stack
 POP_STACK
-    LDR R7, R6, #0
-    LDR R5, R6, #1
-    LDR R4, R6, #2
-    LDR R0, R6, #3
-    ADD R6, R6, #4
+    ;LDR R7, R6, #0
+    ;LDR R5, R6, #1
+    ;LDR R4, R6, #2
+    ;LDR R0, R6, #3
+    ;ADD R6, R6, #4
+
+    POP R7, R5, R4, R0
     RET
 
 ;---------------------------
